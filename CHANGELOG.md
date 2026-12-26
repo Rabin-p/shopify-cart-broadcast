@@ -2,6 +2,14 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.2.1 — 2026-12-26
+
+### Fixed
+- One `shopify:cart-updated` per add on themes that read the cart right after adding
+  (Horizon reads `/cart.json`). 1.2.0 sent two identical ones, so listeners that act once per
+  event (analytics, toasts, opening a drawer) ran twice. `shopify:cart-added` still fires
+  for every add, and other mutations still always fire `shopify:cart-updated`.
+
 ## 1.2.0 — 2026-12-26
 
 Bug fixes. Event names and `detail` shapes are unchanged.

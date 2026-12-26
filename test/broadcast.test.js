@@ -131,6 +131,26 @@ describe('cart-updated de-duplication (fix: infinite loop)', () => {
     assert.equal(t.of('shopify:cart-updated').length, 2);
   });
 
+  test('a theme read right after an add does not cause a second cart-updated (Horizon)', async () => {
+    const t = await setup();
+    t.server.delayNext('/cart.js', 30); // our refetch lands after the theme's read, as seen live
+    // Horizon reads cart.json as soon as /cart/add responds
+    await t.fetch('/cart/add.js', post({ id: 1 })).then((r) => r.json()).then(() => t.fetch('/cart.json'));
+    await settle(60);
+
+    assert.equal(t.of('shopify:cart-added').length, 1);
+    assert.equal(t.of('shopify:cart-fetched').length, 1);
+    assert.equal(t.of('shopify:cart-updated').length, 1);
+  });
+
+  test('the same holds when the theme read is slower than the internal refetch', async () => {
+    const t = await setup();
+    t.server.delayNext('/cart.json', 40);
+    await t.fetch('/cart/add.js', post({ id: 1 })).then((r) => r.json()).then(() => t.fetch('/cart.json'));
+    await settle(100);
+    assert.equal(t.of('shopify:cart-updated').length, 1);
+  });
+
   test('mutations always fire cart-updated, even when nothing changed', async () => {
     const t = await setup();
     await t.fetch('/cart/update.js', post({ note: 'same' }));

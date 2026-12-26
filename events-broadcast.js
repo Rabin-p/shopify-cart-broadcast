@@ -59,15 +59,18 @@
 
   const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
-  const broadcast = (name, cart, seq, extra) => {
+  // origin: seq of the request that caused this cart (the add, for add refetches)
+  const broadcast = (name, cart, seq, extra, origin = seq) => {
     fire(name, { cart, ...extra });
 
     if (seq < appliedSeq) return; // stale response
-    appliedSeq = seq;
 
-    // Unchanged reads skip cart-updated (prevents fetch loops)
+    // Skip unchanged reads (prevents fetch loops) and results a later request already announced
     const fp = fingerprint(cart);
-    if (name === FETCHED && fp !== null && fp === lastFingerprint) return;
+    const unchanged = fp !== null && fp === lastFingerprint;
+    const announced = unchanged && (name === FETCHED || appliedSeq > origin);
+    appliedSeq = seq;
+    if (announced) return;
     lastFingerprint = fp;
 
     fire('shopify:cart-updated', { cart });
@@ -94,7 +97,7 @@
       // /cart/add returns only the added items
       const refetchSeq = ++requestSeq;
       readCart()
-        .then((cart) => broadcast(config.name, cart, refetchSeq, { itemsAdded: data, payload }))
+        .then((cart) => broadcast(config.name, cart, refetchSeq, { itemsAdded: data, payload }, seq))
         .catch((err) => console.error('ShopifyCartBroadcaster: Failed to fetch fallback cart state', err));
     }, 0);
   };

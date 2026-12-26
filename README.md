@@ -98,7 +98,9 @@ Every event's `detail` includes the full `cart` object and the original request 
 
 ### When does `shopify:cart-updated` fire?
 
-- After every `add`, `change`, `update` and `clear`.
+- After every `add`, `change`, `update` and `clear`. One exception: if the theme reads the
+  cart right after an add (Horizon reads `/cart.json`) and that read already announced the new
+  cart, the add doesn't announce it a second time. You get one `shopify:cart-updated` per add.
 - After a cart **read** (`/cart.js`, `/cart.json`) only if the cart is different from the last
   one broadcast. So re-reading the cart inside a `shopify:cart-updated` listener is safe and
   won't loop. Need every read? Listen to `shopify:cart-fetched`.
