@@ -109,6 +109,25 @@ Every event's `detail` includes the full `cart` object and the original request 
 
 ---
 
+## On a real store
+
+Shopify's Horizon theme on a test store, with nothing changed except the one `<script>` tag.
+The dark panel is a small listener added just for these screenshots (it's not part of the
+package): it prints each event as it fires.
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Rabin-p/shopify-cart-broadcast/main/media/real-store-add.png" alt="Horizon product page after Add to cart. The event panel shows shopify:cart-fetched, then one shopify:cart-updated and shopify:cart-added, with item_count 1 and $949.95."></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/Rabin-p/shopify-cart-broadcast/main/media/real-store-drawer.png" alt="Horizon cart drawer after increasing the quantity to 2. The event panel shows shopify:cart-changed and shopify:cart-updated with item_count 2 and $1,899.90."></td>
+  </tr>
+  <tr>
+    <td><b>Add to cart.</b> Horizon reads <code>/cart.json</code> right after adding; you still get exactly one <code>shopify:cart-updated</code>.</td>
+    <td><b>Cart drawer.</b> Changing the quantity fires <code>shopify:cart-changed</code> and <code>shopify:cart-updated</code> with the new total.</td>
+  </tr>
+</table>
+
+---
+
 ## Example: a live free-shipping bar
 
 ```js

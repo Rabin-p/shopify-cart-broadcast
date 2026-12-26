@@ -10,6 +10,9 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
   event (analytics, toasts, opening a drawer) ran twice. `shopify:cart-added` still fires
   for every add, and other mutations still always fire `shopify:cart-updated`.
 
+### Docs
+- README: screenshots of the events firing on a real Shopify store (Horizon theme).
+
 ## 1.2.0 — 2026-12-26
 
 Bug fixes. Event names and `detail` shapes are unchanged.
