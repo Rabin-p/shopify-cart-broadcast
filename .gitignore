@@ -6,6 +6,7 @@ npm-debug.log*
 
 # Local progress notes
 PROGRESS.md
+PLAN-v3.md
 .playwright-mcp/
 
 # Other package managers (the repo uses npm's package-lock.json)
