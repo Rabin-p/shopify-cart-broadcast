@@ -25,8 +25,9 @@ window.addEventListener('shopify:cart-updated', (e) => {
 });
 ```
 
-- 🪶 **Zero dependencies**, ~1.5 KB gzipped, single file.
+- 🪶 **Zero dependencies**, under 2 KB gzipped, single file.
 - 🔌 Covers `fetch` **and** `XMLHttpRequest` — works no matter how your theme/apps talk to the cart.
+- 🧩 Also catches changes made with Shopify's own `Shopify.actions.updateCart` ([details](#shopifys-standard-events-and-updatecart)).
 - 🎯 Re-fetches the **true cart state** after `/cart/add` (which only returns the added line, not the whole cart).
 - 📡 One master `shopify:cart-updated` event for "something changed, re-render": de-duplicated and never out of order.
 - 🛡️ Listener errors are isolated — a throwing handler never breaks the store's add-to-cart.
@@ -106,6 +107,22 @@ Every event's `detail` includes the full `cart` object and the original request 
   won't loop. Need every read? Listen to `shopify:cart-fetched`.
 - Never with an older cart than one it already sent. If responses arrive out of order (e.g.
   rapid add-to-cart clicks), the late, stale one is skipped.
+- After a change made through Shopify's `Shopify.actions.updateCart` (see below).
+
+### Shopify's standard events and `updateCart`
+
+Since June 2026 Shopify has its own [standard storefront events and actions](https://shopify.dev/docs/api/storefront-events-and-actions).
+`Shopify.actions.updateCart` writes through the Storefront API instead of `/cart/*.js`, so
+there's no Cart API request to intercept. To cover it, the script also listens for Shopify's
+`shopify:cart:lines-update`, `note-update`, `discount-update` and `attributes-update` events.
+When one fires, it waits for the change to finish, reads `/cart.js`, and fires
+**`shopify:cart-updated`** with the new cart, once, even if the theme also reads the cart itself.
+
+- Only `shopify:cart-updated` fires for these changes. `cart-added`, `cart-changed` etc. stay
+  tied to their Cart API endpoints, so their `detail` shapes don't change.
+- Themes like Horizon and Dawn also send these events around their own `/cart/*.js` calls.
+  Those calls are already intercepted, so no extra request is made.
+- Shopify's events and this script's events can be used side by side.
 
 ---
 
@@ -153,6 +170,8 @@ The script wraps `window.fetch`, `XMLHttpRequest.prototype.open`, and `.send` on
 (guarded against double-init). When a request matches a Cart API endpoint, it lets the
 real request run untouched, then dispatches the matching event asynchronously
 (`setTimeout(0)`) so your listeners never block or alter Shopify's own cart handling.
+It also listens for Shopify's standard cart events, to catch writes that don't go through
+the Cart API (see [above](#shopifys-standard-events-and-updatecart)).
 
 ---
 

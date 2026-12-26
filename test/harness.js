@@ -187,13 +187,23 @@ export async function setup({ shopify, load = true } = {}) {
     /** Event types in order. */
     types: () => events.map((e) => e.type),
     fetch: (...args) => win.fetch(...args),
-    xhr: () => new globalThis.XMLHttpRequest()
+    xhr: () => new globalThis.XMLHttpRequest(),
+    /** Dispatch a Shopify standard event, e.g. ('lines-update', { context, promise }). */
+    standard: (name, props = {}) => win.dispatchEvent(Object.assign(new Event(`shopify:cart:${name}`, { bubbles: true }), props))
   };
 }
 
 // Run the file as a classic script, fresh each time (works in Node and Bun; no module cache)
 export async function loadScript() {
   new Function(`'use strict';\n${readFileSync(SCRIPT, 'utf8')}`)(); // strict, like ESM
+}
+
+/** A promise with its resolve/reject exposed, like the events library's createPromise(). */
+export function deferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  promise.catch(() => {});
+  return { promise, resolve, reject };
 }
 
 export const post = (body) => ({

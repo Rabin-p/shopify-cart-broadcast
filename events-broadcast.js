@@ -1,6 +1,6 @@
 /**
  * Shopify Cart Event Broadcaster
- * Re-broadcasts Shopify Cart API fetch/XHR calls as DOM CustomEvents.
+ * Re-broadcasts Shopify Cart API fetch/XHR calls (and Shopify's standard cart events) as DOM CustomEvents.
  *
  * @license MIT
  * @see https://github.com/Rabin-p/shopify-cart-broadcast
@@ -40,6 +40,7 @@
   let requestSeq = 0;
   let appliedSeq = 0;
   let lastFingerprint = null;
+  let mutationCount = 0; // intercepted add/change/update/clear requests
 
   // Cart state only: mutation responses carry extra fields that /cart.js doesn't
   const fingerprint = (cart) => {
@@ -60,15 +61,16 @@
   const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
   // origin: seq of the request that caused this cart (the add, for add refetches)
+  // name null: our own sync read, only cart-updated may fire
   const broadcast = (name, cart, seq, extra, origin = seq) => {
-    fire(name, { cart, ...extra });
+    if (name) fire(name, { cart, ...extra });
 
     if (seq < appliedSeq) return; // stale response
 
     // Skip unchanged reads (prevents fetch loops) and results a later request already announced
     const fp = fingerprint(cart);
     const unchanged = fp !== null && fp === lastFingerprint;
-    const announced = unchanged && (name === FETCHED || appliedSeq > origin);
+    const announced = unchanged && (!name || name === FETCHED || appliedSeq > origin);
     appliedSeq = seq;
     if (announced) return;
     lastFingerprint = fp;
@@ -119,6 +121,28 @@
     }
   };
 
+  // Standard events: catch writes that skip /cart/*.js (e.g. Shopify.actions.updateCart)
+  const syncCart = () => {
+    const seq = ++requestSeq;
+    readCart()
+      .then((cart) => broadcast(null, cart, seq))
+      .catch((err) => console.error('ShopifyCartBroadcaster: Failed to sync cart after standard event', err));
+  };
+
+  const onStandardEvent = (e) => {
+    const before = mutationCount;
+    const promise = e.promise || (e.detail && e.detail.promise);
+    // Theme events usually wrap a /cart/*.js call we already caught
+    const done = () => {
+      if (e.context === 'standard-action' || mutationCount === before) syncCart();
+    };
+    if (promise && typeof promise.then === 'function') promise.then(done, () => {}); // rejected: no change
+    else setTimeout(done, 0);
+  };
+
+  ['lines', 'note', 'discount', 'attributes'].forEach((t) =>
+    window.addEventListener(`shopify:cart:${t}-update`, onStandardEvent, true));
+
   // 1. FETCH
   if (originalFetch) {
     window.fetch = function (...args) {
@@ -130,6 +154,7 @@
       if (!config) return responsePromise;
 
       const seq = ++requestSeq;
+      if (config.name !== FETCHED) mutationCount++;
       const payload = extractPayload(options, input);
 
       responsePromise.then(
@@ -176,6 +201,7 @@
     if (config) {
       const xhr = this;
       const seq = ++requestSeq;
+      if (config.name !== FETCHED) mutationCount++;
       let payload = null;
       try { payload = typeof body === 'string' ? JSON.parse(body) : (body ?? null); } catch (e) { payload = body; }
 

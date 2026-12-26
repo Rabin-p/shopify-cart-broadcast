@@ -2,6 +2,18 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.3.0 — 2026-12-26
+
+### Added
+- **Changes made with `Shopify.actions.updateCart` are now caught.** Shopify's standard
+  storefront actions (June 2026) write through the Storefront API, not `/cart/*.js`, so there
+  was no request to intercept: note, discount and attribute changes were missed entirely, and
+  line changes were only caught when the theme happened to re-read the cart. The script now
+  listens for Shopify's `shopify:cart:*-update` events, waits for the change to finish, reads
+  `/cart.js` and fires `shopify:cart-updated` once (de-duplicated against the theme's own reads).
+  Theme events that wrap a `/cart/*.js` call add no extra request. No existing event or
+  `detail` shape changes.
+
 ## 1.2.1 — 2026-12-26
 
 ### Fixed

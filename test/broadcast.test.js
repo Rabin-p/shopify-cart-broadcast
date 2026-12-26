@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, settle, loadScript, post } from './harness.js';
+import { setup, settle, loadScript, post, deferred } from './harness.js';
 
 describe('event mapping', () => {
   test('/cart/add fires cart-added with the full cart, itemsAdded and payload, then cart-updated', async () => {
@@ -287,6 +287,100 @@ describe('errors', () => {
     const [err] = t.of('shopify:cart-error');
     assert.equal(err.detail.endpoint, '/cart/change');
     assert.ok(err.detail.error instanceof TypeError);
+  });
+});
+
+describe('Shopify standard events (updateCart)', () => {
+  // Simulates a Storefront API write: the cart changes without any /cart/*.js call
+  const sfapiWrite = (t, fn) => fn(t.server.state);
+
+  test('a standard-action write fires one cart-updated with the new cart', async () => {
+    const t = await setup();
+    const d = deferred();
+    t.standard('note-update', { context: 'standard-action', note: 'gift', promise: d.promise });
+    sfapiWrite(t, (s) => { s.note = 'gift'; });
+    d.resolve({ cart: {} });
+    await settle();
+
+    assert.deepEqual(t.types(), ['shopify:cart-updated']);
+    assert.equal(t.of('shopify:cart-updated')[0].detail.cart.note, 'gift');
+  });
+
+  test('waits for the promise before reading the cart', async () => {
+    const t = await setup();
+    const d = deferred();
+    t.standard('lines-update', { context: 'standard-action', action: 'add', promise: d.promise });
+    await settle();
+    assert.equal(t.server.requests.length, 0);
+
+    sfapiWrite(t, (s) => s.items.push({ id: 1, key: '1:k', quantity: 1 }));
+    d.resolve({ cart: {} });
+    await settle();
+    assert.deepEqual(t.server.requests, ['/cart.js']);
+    assert.equal(t.of('shopify:cart-updated')[0].detail.cart.item_count, 1);
+  });
+
+  test('a theme refresh that reads /cart.json too still gives one cart-updated (Horizon)', async () => {
+    const t = await setup();
+    const d = deferred();
+    t.standard('lines-update', { context: 'standard-action', action: 'update', promise: d.promise });
+    sfapiWrite(t, (s) => s.items.push({ id: 1, key: '1:k', quantity: 3 }));
+    d.resolve({ cart: {} });
+    await t.fetch('/cart.json');
+    await settle();
+
+    assert.equal(t.of('shopify:cart-fetched').length, 1);
+    assert.equal(t.of('shopify:cart-updated').length, 1);
+  });
+
+  test('theme events around a /cart/*.js call add no extra read or event', async () => {
+    const t = await setup();
+    const d = deferred();
+    t.standard('lines-update', { context: 'cart', action: 'update', promise: d.promise });
+    await t.fetch('/cart/add.js', post({ id: 1 }));
+    await settle();
+    d.resolve({ cart: {} });
+    await settle();
+
+    assert.deepEqual(t.types(), ['shopify:cart-added', 'shopify:cart-updated']);
+    assert.equal(t.server.requests.filter((r) => r === '/cart.js').length, 1); // add's own refetch
+  });
+
+  test('theme events with no /cart/*.js call are synced', async () => {
+    const t = await setup();
+    const d = deferred();
+    t.standard('attributes-update', { context: 'cart', promise: d.promise });
+    sfapiWrite(t, (s) => { s.note = 'via sfapi'; });
+    d.resolve({ cart: {} });
+    await settle();
+    assert.equal(t.of('shopify:cart-updated').length, 1);
+  });
+
+  test('events without a promise are synced on the next tick', async () => {
+    const t = await setup();
+    sfapiWrite(t, (s) => { s.note = 'done'; });
+    t.standard('discount-update', { context: 'standard-action' });
+    await settle();
+    assert.equal(t.of('shopify:cart-updated')[0].detail.cart.note, 'done');
+  });
+
+  test('a rejected promise reads nothing and fires nothing', async () => {
+    const t = await setup();
+    const d = deferred();
+    t.standard('lines-update', { context: 'standard-action', promise: d.promise });
+    d.reject(new Error('sold out'));
+    await settle();
+    assert.equal(t.server.requests.length, 0);
+    assert.equal(t.events.length, 0);
+  });
+
+  test('an unchanged cart fires nothing', async () => {
+    const t = await setup();
+    await t.fetch('/cart.js');
+    await settle();
+    t.standard('note-update', { context: 'standard-action' });
+    await settle();
+    assert.deepEqual(t.types(), ['shopify:cart-fetched', 'shopify:cart-updated']);
   });
 });
 
