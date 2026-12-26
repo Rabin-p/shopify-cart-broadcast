@@ -2,7 +2,7 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 1.2.0 — Unreleased
+## 1.2.0 — 2026-12-26
 
 Bug fixes. Event names and `detail` shapes are unchanged.
 
