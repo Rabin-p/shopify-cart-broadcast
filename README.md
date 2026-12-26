@@ -25,10 +25,10 @@ window.addEventListener('shopify:cart-updated', (e) => {
 });
 ```
 
-- 🪶 **Zero dependencies**, ~2 KB minified, single file.
+- 🪶 **Zero dependencies**, ~1.5 KB gzipped, single file.
 - 🔌 Covers `fetch` **and** `XMLHttpRequest` — works no matter how your theme/apps talk to the cart.
 - 🎯 Re-fetches the **true cart state** after `/cart/add` (which only returns the added line, not the whole cart).
-- 📡 One master `shopify:cart-updated` event for "something changed, re-render."
+- 📡 One master `shopify:cart-updated` event for "something changed, re-render": de-duplicated and never out of order.
 - 🛡️ Listener errors are isolated — a throwing handler never breaks the store's add-to-cart.
 
 ---
@@ -40,18 +40,33 @@ window.addEventListener('shopify:cart-updated', (e) => {
 Add this to your theme's `theme.liquid`, just before `</head>`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/shopify-cart-broadcast@1.0.0/events-broadcast.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shopify-cart-broadcast@1/events-broadcast.min.js"></script>
 ```
 
-### Option B — npm
+`@1` gets every bug fix in 1.x and never a breaking change. Pin an exact version
+(e.g. `@1.2.0`) if you'd rather upgrade by hand.
+
+### Option B — package manager
+
+Use whichever you like:
 
 ```bash
 npm install shopify-cart-broadcast
+pnpm add shopify-cart-broadcast
+yarn add shopify-cart-broadcast
+bun add shopify-cart-broadcast
+deno add npm:shopify-cart-broadcast
 ```
+
+Then import it once, as early as possible in your bundle:
 
 ```js
 import 'shopify-cart-broadcast';
 ```
+
+It has no dependencies, so it also works with pnpm's strict `node_modules` and Yarn Plug'n'Play.
+Bundlers (Vite, esbuild, webpack, Rollup, `bun build`) keep it in the bundle. Importing it
+during SSR does nothing, so it won't break a server build.
 
 ### Option C — self-host
 
@@ -74,12 +89,21 @@ Every event's `detail` includes the full `cart` object and the original request 
 | `shopify:cart-changed` | A line is changed (`POST /cart/change`) | `{ cart, payload }` |
 | `shopify:cart-updated-items` | Items updated (`POST /cart/update`) | `{ cart, payload }` |
 | `shopify:cart-cleared` | Cart emptied (`POST /cart/clear`) | `{ cart, payload }` |
-| `shopify:cart-fetched` | Cart read (`GET /cart.js`) | `{ cart, payload }` |
-| **`shopify:cart-updated`** | **After _any_ of the above** — your go-to for UI sync | `{ cart }` |
+| `shopify:cart-fetched` | Cart read (`GET /cart.js` or `/cart.json`) | `{ cart, payload }` |
+| **`shopify:cart-updated`** | **After any cart change** — your go-to for UI sync | `{ cart }` |
 | `shopify:cart-error` | A cart request fails (non-2xx or network) | `{ endpoint, error, payload }` |
 
 > For `shopify:cart-added`, the script automatically calls `/cart.js` so `detail.cart`
 > is the **complete** cart, while `detail.itemsAdded` holds just what was added.
+
+### When does `shopify:cart-updated` fire?
+
+- After every `add`, `change`, `update` and `clear`.
+- After a cart **read** (`/cart.js`, `/cart.json`) only if the cart is different from the last
+  one broadcast. So re-reading the cart inside a `shopify:cart-updated` listener is safe and
+  won't loop. Need every read? Listen to `shopify:cart-fetched`.
+- Never with an older cart than one it already sent. If responses arrive out of order (e.g.
+  rapid add-to-cart clicks), the late, stale one is skipped.
 
 ---
 
@@ -117,12 +141,27 @@ real request run untouched, then dispatches the matching event asynchronously
   read synchronously, so `payload` is reported as `'[Request Object Payload]'`. The `cart`
   in `detail` is always accurate regardless.
 - Load it **early** (before your theme/apps fire cart requests) so nothing is missed.
+- Works with locale-prefixed URLs (`/fr/cart/add.js`), `URL` and `Request` objects, and
+  `XMLHttpRequest` (including `responseType = 'json'`).
+- Safe to import during SSR: it does nothing when there's no `window`.
+- Full-page form posts (a plain `<form action="/cart/add">` with no JavaScript) reload the
+  page, so there's no request to intercept.
 
 ---
 
 ## Contributing
 
-Issues and PRs welcome. If this saved you an afternoon of monkey-patching, a ⭐ helps others find it!
+Issues and PRs welcome. Any package manager works:
+
+```bash
+npm install && npm test     # or: pnpm install && pnpm test
+                            #     yarn install && yarn test
+                            #     bun install && bun test
+```
+
+The repo commits `package-lock.json` only; other lockfiles are gitignored.
+
+See [CHANGELOG.md](./CHANGELOG.md) for what changed in each release. If this saved you an afternoon of monkey-patching, a ⭐ helps others find it!
 
 ## License
 

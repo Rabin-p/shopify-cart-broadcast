@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Test the minified build
+        run: npm test
+        env:
+          BROADCAST_FILE: events-broadcast.min.js
+
+  # Install the packed package the way users do, with each package manager
+  package-managers:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        pm: [npm, pnpm, yarn, bun]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.pm == 'bun'
+      - run: npm ci && npm pack
+      - name: Install with ${{ matrix.pm }}
+        env:
+          YARN_NODE_LINKER: node-modules
+          YARN_ENABLE_TELEMETRY: 0
+        run: |
+          TGZ="$(ls "$PWD"/shopify-cart-broadcast-*.tgz)"
+          mkdir ../app && cd ../app
+          echo '{"name":"app","private":true,"type":"module"}' > package.json
+          case "${{ matrix.pm }}" in
+            npm)  npm install "$TGZ" ;;
+            pnpm) corepack pnpm@latest add "$TGZ" ;;
+            yarn) touch yarn.lock && corepack yarn@stable add "shopify-cart-broadcast@file:$TGZ" ;;
+            bun)  bun add "$TGZ" ;;
+          esac
+          test -f node_modules/shopify-cart-broadcast/events-broadcast.min.js
+          node --input-type=module -e "await import('shopify-cart-broadcast')"
+          echo "import 'shopify-cart-broadcast';" > entry.js
+          npx -y esbuild entry.js --bundle --outfile=out.js
+          grep -q 'shopify:cart-added' out.js

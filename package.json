@@ -4,17 +4,22 @@
   "description": "Reliable cart events for any Shopify theme. Intercepts the Fetch & XHR Cart APIs and re-broadcasts them as clean DOM CustomEvents.",
   "main": "events-broadcast.js",
   "module": "events-broadcast.js",
-  "unpkg": "events-broadcast.js",
-  "jsdelivr": "events-broadcast.js",
+  "unpkg": "events-broadcast.min.js",
+  "jsdelivr": "events-broadcast.min.js",
   "type": "module",
   "sideEffects": true,
   "files": [
     "events-broadcast.js",
+    "events-broadcast.min.js",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "terser events-broadcast.js -c -m -o events-broadcast.min.js",
+    "test": "node --test test/broadcast.test.js",
+    "build": "terser events-broadcast.js -c -m --comments \"/@license/\" -o events-broadcast.min.js",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test",
     "demo": "npx serve .",
     "capture": "node scripts/capture-gif.mjs && ffmpeg -y -framerate 1.25 -i .frames/frame-%02d.png -vf \"scale=760:-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=full[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3\" -loop 0 media/demo.gif"
   },
