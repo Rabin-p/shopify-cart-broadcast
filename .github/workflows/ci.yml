@@ -84,6 +84,8 @@ jobs:
           if grep -qF "\"$VERSION\"" <<< "$VERSIONS"; then
             echo "$VERSION is already on npm, nothing to publish"
           else
+            # Stop before publishing if CHANGELOG.md has no entry for the release page
+            node scripts/release-notes.mjs "$VERSION" > /dev/null
             echo "$VERSION is new, publishing"
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
@@ -92,3 +94,26 @@ jobs:
       # Runs the tests (prepublishOnly) and builds the minified file (prepack)
       - if: steps.check.outputs.new == 'true'
         run: npm publish
+
+  # Create the GitHub release page, with notes from CHANGELOG.md, if this version has none yet.
+  # Also creates the git tag if it wasn't pushed.
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the release if it doesn't exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          TAGS="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          if grep -qxF "v$VERSION" <<< "$TAGS"; then
+            echo "v$VERSION already has a release"
+            exit 0
+          fi
+          PREVIOUS="$(gh release view --json tagName --jq .tagName)"
+          node scripts/release-notes.mjs "$VERSION" "$PREVIOUS" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
