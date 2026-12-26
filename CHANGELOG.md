@@ -2,6 +2,15 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.3.1 — 2026-12-26
+
+No code changes.
+
+### Changed
+- Releases are now published to npm from GitHub Actions, with
+  [provenance](https://docs.npmjs.com/generating-provenance-statements), so you can check that
+  a version was built from this repo.
+
 ## 1.3.0 — 2026-12-26
 
 ### Added

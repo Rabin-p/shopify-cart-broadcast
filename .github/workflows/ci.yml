@@ -57,3 +57,38 @@ jobs:
           echo "import 'shopify-cart-broadcast';" > entry.js
           npx -y esbuild entry.js --bundle --outfile=out.js
           grep -q 'shopify:cart-added' out.js
+
+  # Publish to npm when a push to main has a version that isn't on npm yet.
+  # Auth is npm trusted publishing (OIDC), so there is no token to store. The npm
+  # package settings refer to this file by name: renaming ci.yml breaks publishing.
+  publish:
+    needs: [test, package-managers]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: npm-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check if this version is already on npm
+        id: check
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          VERSIONS="$(npm view shopify-cart-broadcast versions --json)"
+          if grep -qF "\"$VERSION\"" <<< "$VERSIONS"; then
+            echo "$VERSION is already on npm, nothing to publish"
+          else
+            echo "$VERSION is new, publishing"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.new == 'true'
+        run: npm ci
+      # Runs the tests (prepublishOnly) and builds the minified file (prepack)
+      - if: steps.check.outputs.new == 'true'
+        run: npm publish
